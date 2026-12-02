@@ -76,7 +76,7 @@ public class Shooter {
         motor2.setPower(power);
     }
 
-    private void update() {
+    public void update() {
         refresh();
         setMotorPower(calculateMotorPower());
     }
@@ -97,7 +97,6 @@ public class Shooter {
     public Command spin(Supplier<Double> targetVelocitySupplier) {
         return infinite(() -> {
             targetVelocity = targetVelocitySupplier.get();
-            update();
         })
                 .setEnd(endCondition -> halt())
                 .requiring(this);

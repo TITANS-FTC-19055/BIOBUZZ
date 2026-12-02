@@ -30,103 +30,85 @@ public class Intake implements Updateable {
     }
 
     public static double INTAKE_POWER = 1.0;
-    public static double TRANSFER_POWER = 1.0;
-    public static double REVERSE_INTAKE_POWER = -1.0;
-    public static double REVERSE_TRANSFER_POWER = -1.0;
+    public static double FEED_POWER = 1.0;
+    public static double OUTTAKE_POWER = -1.0;
+
 
     public static double BLOCKER_BLOCK_POSITION = 0;
     public static double BLOCKER_RELEASE_POSITION = 0.24;
 
-    public static double INTAKE_SENSOR_THRESHOLD_CM = 5.0;
-    public static double EXIT_SENSOR_THRESHOLD_CM = 5.0;
+    public static double SENSOR_THRESHOLD_CM = 5.0;
 
-    public static double FULL_CONFIRM_MS = 150;     // pollen on BOTH sensors
-    public static double EMPTY_CONFIRM_MS = 300;    // pollen on NEITHER sensor
+    public static double FULL_CONFIRM_MS = 300;
     public static double BLOCKER_OPEN_MS = 100;     // wait for the blocker before feeding
 
-    private final DcMotor intake, transfer;
-    private final DistanceSensor intakeSensor, exitSensor;
+    private final DcMotor intake1, intake2;
+    private final DistanceSensor intakeSensor;
     private final Servo blocker;
 
     private final ElapsedTime fullTimer = new ElapsedTime();
-    private final ElapsedTime emptyTimer = new ElapsedTime();
     private final ElapsedTime stateTimer = new ElapsedTime();
 
     private State currentState = State.STOPPED;
 
-    private boolean intakeTriggered, exitTriggered;
-    private boolean isFull, isEmpty;
+    private boolean sensorTriggered;
+    private boolean isFull;
 
     public Intake(@NonNull HardwareMap hwmap) {
-        intake = hwmap.get(DcMotor.class, HardwareConfig.intake);
-        transfer = hwmap.get(DcMotor.class, HardwareConfig.transfer);
+        intake1 = hwmap.get(DcMotor.class, HardwareConfig.intake1);
+        intake2 = hwmap.get(DcMotor.class, HardwareConfig.intake2);
 
         intakeSensor = hwmap.get(DistanceSensor.class, HardwareConfig.intake_sensor);
-        exitSensor = hwmap.get(DistanceSensor.class, HardwareConfig.exit_sensor);
 
         blocker = hwmap.get(Servo.class, HardwareConfig.blocker);
 
-        intake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        transfer.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        intake1.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        intake2.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
 
-        intake.setDirection(DcMotorSimple.Direction.REVERSE);
+        intake1.setDirection(DcMotorSimple.Direction.REVERSE);
 
-        intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        transfer.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        intake1.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        intake2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
         blocker.setPosition(BLOCKER_BLOCK_POSITION);
     }
 
     public Command toggleIntaking(){
-        return instant(() -> {
-            if(currentState == State.STOPPED){
-                activate().schedule();
-            } else {
-                stop().schedule();
-            }
-        });
+        if(currentState == State.STOPPED){
+            return intake();
+        } else {
+            return stop();
+        }
     }
 
-    public Command toggleReversing(){
-        return instant(() -> {
-            if(currentState == State.STOPPED){
-                reverse().schedule();
-            } else {
-                stop().schedule();
-            }
-        });
+    public Command toggleOuttake(){
+        if(currentState == State.STOPPED){
+            return outtake();
+        } else {
+            return stop();
+        }
     }
 
-    public Command activate() {
+    public Command intake() {
         return infinite(() -> {
-            run(State.INTAKING, INTAKE_POWER, TRANSFER_POWER);
+            run(State.INTAKING, INTAKE_POWER);
         })
                 .until(this::isStorageFull)
                 .setEnd(interrupted -> halt())
                 .requiring(this);
     }
 
-    public Command reverse() {
+    public Command outtake() {
         return infinite(() -> {
-            run(State.OUTTAKING, REVERSE_INTAKE_POWER, REVERSE_TRANSFER_POWER);
+            run(State.OUTTAKING, OUTTAKE_POWER);
         })
-                .until(this::isStorageEmpty)
                 .setEnd(interrupted -> halt())
                 .requiring(this);
     }
 
-    public Command feedToShooter() {
+    public Command feed() {
         return infinite(() -> {
-            run(State.SHOOTING, INTAKE_POWER, TRANSFER_POWER);
-        })
-                .until(this::isStorageEmpty)
-                .setEnd(interrupted -> halt())
-                .requiring(this);
-    }
-
-    public Command continousFeedToShooter() {
-        return infinite(() -> {
-            run(State.SHOOTING, INTAKE_POWER, TRANSFER_POWER);
+            run(State.SHOOTING, FEED_POWER);
         })
                 .setEnd(interrupted -> halt())
                 .requiring(this);
@@ -136,7 +118,7 @@ public class Intake implements Updateable {
         return instant(this::halt).requiring(this);
     }
 
-    private void run(State state, double intakePow, double transferPow) {
+    private void run(State state, double pow) {
         if(currentState != state){
             currentState = state;
             stateTimer.reset();
@@ -147,43 +129,38 @@ public class Intake implements Updateable {
 
         boolean blockerOpening = state == State.SHOOTING && stateTimer.milliseconds() < BLOCKER_OPEN_MS;
 
-        intake.setPower(blockerOpening ? 0 : intakePow);
-        transfer.setPower(blockerOpening ? 0 : transferPow);
+        intake1.setPower(blockerOpening ? 0 : pow);
+        intake2.setPower(blockerOpening ? 0 : pow);
     }
 
     private void halt() {
-        intake.setPower(0);
-        transfer.setPower(0);
+        intake1.setPower(0);
+        intake2.setPower(0);
         blocker.setPosition(BLOCKER_BLOCK_POSITION);
         currentState = State.STOPPED;
+    }
+
+    public void setPower(double intakePower, double outtakePower){
+        INTAKE_POWER = intakePower;
+        OUTTAKE_POWER = outtakePower;
     }
 
     @Override
     public void update() {
         double intakeCm = intakeSensor.getDistance(DistanceUnit.CM);
-        double exitCm = exitSensor.getDistance(DistanceUnit.CM);
-        intakeTriggered = intakeCm < INTAKE_SENSOR_THRESHOLD_CM;
-        exitTriggered = exitCm < EXIT_SENSOR_THRESHOLD_CM;
+        sensorTriggered = intakeCm < SENSOR_THRESHOLD_CM;
 
-        if(!(intakeTriggered && exitTriggered)) fullTimer.reset();
-        if(intakeTriggered || exitTriggered) emptyTimer.reset();
+        if(!sensorTriggered) fullTimer.reset();
 
         isFull = fullTimer.milliseconds() > FULL_CONFIRM_MS;
-        isEmpty = emptyTimer.milliseconds() > EMPTY_CONFIRM_MS;
     }
 
     public boolean isStorageFull() { return isFull; }
-    public boolean isStorageEmpty() { return isEmpty; }
-    public boolean isReadyToShoot() { return exitTriggered; }
 
     public void debug(Telemetry t){
         t.addData("intake cm", intakeSensor.getDistance(DistanceUnit.CM));
-        t.addData("exit cm", exitSensor.getDistance(DistanceUnit.CM));
-        t.addData("intake triggered", intakeTriggered);
-        t.addData("exit triggered", exitTriggered);
+        t.addData("sensor triggered", sensorTriggered);
         t.addData("is full", isStorageFull());
-        t.addData("is empty", isStorageEmpty());
-        t.addData("is ready to shoot", isReadyToShoot());
         t.addData("state", currentState);
     }
 }

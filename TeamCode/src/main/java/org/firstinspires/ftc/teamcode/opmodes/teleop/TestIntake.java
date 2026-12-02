@@ -22,18 +22,14 @@ public class TestIntake extends OpMode {
         controller = new Controller(gamepad1);
 //        telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
     }
+
     public void loop(){
         controller.update();
 
         if(controller.cross.isPressed()) intake.stop().schedule();
-        if(controller.square.isPressed()) intake.activate().schedule();
-        if(controller.circle.isPressed()) intake.reverse().schedule();
-        if(controller.triangle.isPressed()) intake.feedToShooter().schedule();
-
-        if(controller.dpadUp.isPressed()) motor.setPower(-0.5);
-        if(controller.dpadDown.isPressed()) motor.setPower(-0.7);
-        if(controller.dpadRight.isPressed()) motor.setPower(-1);
-        if(controller.dpadLeft.isPressed()) motor.setPower(0);
+        if(controller.square.isPressed()) intake.intake().schedule();
+        if(controller.circle.isPressed()) intake.outtake().schedule();
+        if(controller.triangle.isPressed()) intake.feed().schedule();
 
         intake.debug(telemetry);
 

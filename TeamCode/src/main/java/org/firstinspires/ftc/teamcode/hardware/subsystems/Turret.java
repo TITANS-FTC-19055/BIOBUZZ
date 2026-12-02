@@ -11,8 +11,8 @@ import com.pedropathing.ivy.Command;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -25,17 +25,23 @@ public class Turret {
     private final CRServo servo1, servo2;
     private final DcMotorEx encoder;
 
-    public static double kP = 0.0155, kD = 0.00058;
-    public static double kS = 0.06;          // smallest power that reliably moves the turret
-    public static double kOmega = 0.0;       // power per deg/s of robot rotation
-    public static double DEADBAND_DEG = 0.5; // kS switches off inside this error
-    public static double MAX_POWER = 1.0;    // lower (e.g. 0.6) to soften big steps
+    public static double kP = 0.002, kI = 0.008, kD = 0.00015, kS = 0.103;
+    public static double kOmega = 6.5;
+    public static double I_ZONE = 8.0, I_MAX = 15.0;
+    public static double VEL_FILTER = 0.27;      // 0..1, lower = smoother
+    public static double NEG_SCALE = 5.8;   // multiplies power when moving toward negative angles
+    public static double ADMISSABLE_ERROR = 0.5;
+    public static double MAX_POWER = 1.0;
+    public static double ENCODER_SIGN = 1.0;
+
+    private final ElapsedTime timer = new ElapsedTime();
+    private double integral = 0, lastAngle = 0, filteredVel = 0;
 
     public double GEAR_RATIO = 80.0/30.0;
     public double TICKS_PER_DEGREE = 8192.0/360.0 * GEAR_RATIO;
 
-    public double MIN_ANGLE = -140;
-    public double MAX_ANGLE = 140;
+    public double MIN_ANGLE = -90;
+    public double MAX_ANGLE = 90;
 
     private double targetAngle = 0;
     private double currentAngle = 0;
@@ -62,20 +68,49 @@ public class Turret {
     }
 
     public void update(double degPerSec) {
-        currentAngle = encoder.getCurrentPosition() / TICKS_PER_DEGREE;
+        double dt = Math.max(timer.seconds(), 1e-3);
+        timer.reset();
+
+        currentAngle = ENCODER_SIGN * encoder.getCurrentPosition() / TICKS_PER_DEGREE;
         robotOmega = degPerSec;
+
+        double vel = (currentAngle - lastAngle) / dt;
+        lastAngle = currentAngle;
+        filteredVel += VEL_FILTER * (vel - filteredVel);
+
         double error = targetAngle - currentAngle;
 
-        controller.setPID(kP, 0, kD);
-        double pid = controller.calculate(currentAngle, targetAngle);
-        double ks  = Math.abs(error) > DEADBAND_DEG ? Math.signum(error) * kS : 0;
-        double ff  = -kOmega * robotOmega;
+        // Stop only when close AND nearly stationary
+        if (Math.abs(error) < ADMISSABLE_ERROR && Math.abs(filteredVel) < 20) {
+            integral = 0;
+            setServoPower(0);
+            return;
+        }
 
-        double power = Range.clip(pid, -MAX_POWER, MAX_POWER) + ks + ff;
-        setServoPower(Range.clip(power, -1.0, 1.0));
+        // Integral only near the target, to push through stiction without windup
+        if (Math.abs(error) < I_ZONE) {
+            integral = Range.clip(integral + error * dt, -I_MAX, I_MAX);
+        } else {
+            integral = 0;
+        }
+
+        double power = kP * error + kI * integral - kD * filteredVel;
+        power = Range.clip(power, -MAX_POWER, MAX_POWER);
+        if (power < 0) power *= NEG_SCALE;
+        power -= kOmega * robotOmega;
+
+        // Fade kS in over the first 5° of error instead of a hard jump
+        power += Math.signum(error) * kS * Range.clip(Math.abs(error) / 5.0, 0, 1);
+
+        // Soft limits for the cable
+        power = Range.clip(power, -1.0, 1.0);
+        if (currentAngle >= MAX_ANGLE && power > 0) power = 0;
+        if (currentAngle <= MIN_ANGLE && power < 0) power = 0;
+
+        setServoPower(power);
     }
 
-    private void setServoPower(double power){
+    public void setServoPower(double power){
         servo1.setPower(power);
         servo2.setPower(power);
     }
@@ -168,6 +203,20 @@ public class Turret {
         return Math.abs(currentAngle - targetAngle);
     }
 
+    public double getFilteredVel(){
+        double dt = Math.max(timer.seconds(), 1e-3);
+        timer.reset();
+
+        currentAngle = ENCODER_SIGN * encoder.getCurrentPosition() / TICKS_PER_DEGREE;
+
+        double vel = (currentAngle - lastAngle) / dt;
+        lastAngle = currentAngle;
+        filteredVel += VEL_FILTER * (vel - filteredVel);
+
+
+        return filteredVel;
+    }
+
     public boolean isAtTargetAngle(double errorTolerance) {
         return getAngleError() <= errorTolerance;
     }
@@ -185,5 +234,6 @@ public class Turret {
         t.addData("Field Target", Math.toDegrees(fieldTarget));
         t.addData("Relative Target", Math.toDegrees(relativeTarget));
         t.addData("Robot Omega", robotOmega);
+        t.addData("vel deg/s", getFilteredVel());
     }
 }

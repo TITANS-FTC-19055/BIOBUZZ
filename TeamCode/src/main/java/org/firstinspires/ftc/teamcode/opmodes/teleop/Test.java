@@ -31,15 +31,15 @@ public class Test extends OpMode {
         controller1.update();
         controller2.update();
 
-        robot.driveFieldCentric(controller1.leftStickX, -controller1.leftStickY, -controller1.rightStickX);
+        robot.driveFieldCentric(controller1.leftStickY, controller1.leftStickX, -controller1.rightStickX);
 
         if(controller1.square.isPressed()) robot.toggleIntake();
 
-        if(controller1.cross.isPressed()) robot.shoot();
+        if(controller1.cross.isPressed()) robot.toggleShoot();
 
-        if(controller1.triangle.isPressed()) robot.shootWithTracking(new Pose(72, 72));
+        if(controller1.triangle.isPressed()) robot.toggleShootWithTracking();
 
-        if(controller1.circle.isPressed()) robot.toggleContinousShootWithTracking(new Pose(72, 72));
+        if(controller1.circle.isPressed()) robot.trackFieldPose(() -> new Pose(72, 72));
 
 
         if(controller2.square.isPressed()) robot.toggleReversing();

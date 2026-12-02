@@ -5,5 +5,5 @@ import com.pedropathing.math.Pose;
 
 public class OpModeStorage {
     static PoseFactory factory = PoseFactory.degrees();
-    public static Pose autoEndPose = factory.of(0.0, 0.0, 90);
+    public static Pose autoEndPose = factory.of(144.0 - 6.496063, 6.299213, 180);
 }
