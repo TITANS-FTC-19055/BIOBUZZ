@@ -20,10 +20,14 @@ public class Test extends OpMode {
     @Override
     public void init() {
         Scheduler.reset();
+
+        telemetry = new JoinedTelemetry(PanelsTelemetry.INSTANCE.getFtcTelemetry(), telemetry);
+
+        robot = new Robot(hardwareMap, telemetry);
+        robot.setGamepads(gamepad1, gamepad2);
+
         controller1 = new Controller(gamepad1);
         controller2 = new Controller(gamepad2);
-        robot = new Robot(hardwareMap);
-        telemetry = new JoinedTelemetry(PanelsTelemetry.INSTANCE.getFtcTelemetry(), telemetry);
     }
 
     @Override
@@ -31,26 +35,27 @@ public class Test extends OpMode {
         controller1.update();
         controller2.update();
 
+        /// CONTROLLER 1
         robot.driveFieldCentric(controller1.leftStickY, controller1.leftStickX, -controller1.rightStickX);
 
         if(controller1.square.isPressed()) robot.toggleIntake();
 
         if(controller1.cross.isPressed()) robot.toggleShoot();
 
-        if(controller1.triangle.isPressed()) robot.toggleShootWithTracking();
+        if(controller1.isLeftTriggerPressed()) robot.toggleRamp();
 
-        if(controller1.circle.isPressed()) robot.trackFieldPose(() -> new Pose(72, 72));
-
-
+        /// CONTROLLER 2
         if(controller2.square.isPressed()) robot.toggleReversing();
+
+        if(controller2.isRightTriggerPressed()) robot.nextTelemetryPage();
+
+        if(controller2.isLeftTriggerPressed()) robot.previousTelemetryPage();
+
 
 
         Scheduler.execute();
 
         robot.update();
-
-        robot.debug(telemetry);
-        telemetry.update();
     }
 
     @Override

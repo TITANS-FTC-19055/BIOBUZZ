@@ -17,6 +17,7 @@ import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.config.HardwareConfig;
+import org.firstinspires.ftc.teamcode.lib.telemetry.RobotTelemetry;
 
 import java.util.function.Supplier;
 
@@ -35,6 +36,8 @@ public class Shooter {
     private double targetVelocity = 0;
     private double currentVelocity = 0;
     private double voltage = 12.0;
+    private double lastPower = 0;
+
     private volatile double boostPower = 0.0;
 
     private final PIDController controller;
@@ -72,6 +75,7 @@ public class Shooter {
     }
 
     private void setMotorPower(double power) {
+        lastPower = power;
         motor1.setPower(power);
         motor2.setPower(power);
     }
@@ -103,7 +107,7 @@ public class Shooter {
     }
 
     public Command waitUntilReady() {
-        return Command.build().setDone(() -> isAtTargetVelocity(50.0));
+        return Command.build().setDone(this::isAtTargetVelocity);
     }
 
     public void halt() {
@@ -124,16 +128,19 @@ public class Shooter {
         return targetVelocity > 0 && currentVelocity >= targetVelocity - error;
     }
 
-    public void debug(Telemetry telemetry){
-        telemetry.addData("Target Velocity", targetVelocity);
-        telemetry.addData("Current Velocity", currentVelocity);
-        telemetry.addData("Erorr", Math.abs(currentVelocity - targetVelocity));
-        telemetry.addData("Voltage", voltage);
-        telemetry.addData("Boost Power", boostPower);
-        telemetry.addData("Motor Power", calculateMotorPower());
-        telemetry.addData("KP", kp);
-        telemetry.addData("KV", kv);
-        telemetry.addData("KA", ka);
-        telemetry.addData("KS", ks);
+    public boolean isAtTargetVelocity() {
+        return targetVelocity > 0 && currentVelocity >= targetVelocity - 50;
+    }
+
+    public void setupTelemetry(RobotTelemetry tel) {
+        tel.add("Shooter", "Target velocity", () -> targetVelocity);
+        tel.add("Shooter", "Current velocity", () -> currentVelocity);
+        tel.add("Shooter", "Error", () -> Math.abs(currentVelocity - targetVelocity));
+        tel.add("Shooter", "Voltage", () -> voltage);
+        tel.add("Shooter", "Boost power", () -> boostPower);
+        tel.add("Shooter", "Motor power", () -> lastPower);
+
+        tel.addAlert("SHOOTER NOT SPINNING", 1.5,
+                () -> targetVelocity > 0 && Math.abs(currentVelocity) < 100);
     }
 }

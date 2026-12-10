@@ -15,5 +15,7 @@ public class HardwareConfig {
     public static final String launch2 = "launch2";
     public static final String ramp1 = "ramp1";
     public static final String ramp2 = "ramp2";
+    public static final String shootLed = "shootLed";
+    public static final String intakeLed = "intakeLed";
 
 }

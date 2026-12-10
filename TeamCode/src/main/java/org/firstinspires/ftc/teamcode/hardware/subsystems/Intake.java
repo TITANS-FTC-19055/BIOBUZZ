@@ -18,6 +18,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.teamcode.config.HardwareConfig;
 import org.firstinspires.ftc.teamcode.lib.interfaces.Updateable;
+import org.firstinspires.ftc.teamcode.lib.telemetry.RobotTelemetry;
 
 @Configurable
 public class Intake implements Updateable {
@@ -157,10 +158,10 @@ public class Intake implements Updateable {
 
     public boolean isStorageFull() { return isFull; }
 
-    public void debug(Telemetry t){
-        t.addData("intake cm", intakeSensor.getDistance(DistanceUnit.CM));
-        t.addData("sensor triggered", sensorTriggered);
-        t.addData("is full", isStorageFull());
-        t.addData("state", currentState);
+    public void setupTelemetry(RobotTelemetry tel) {
+        tel.add("Intake", "Intake cm", () -> intakeSensor.getDistance(DistanceUnit.CM));
+        tel.add("Intake", "Sensor triggered", () -> sensorTriggered);
+        tel.add("Intake", "Is full", this::isStorageFull);
+        tel.add("Intake", "State", () -> currentState);
     }
 }

@@ -11,6 +11,7 @@ import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.config.HardwareConfig;
+import org.firstinspires.ftc.teamcode.lib.telemetry.RobotTelemetry;
 
 @Configurable
 public class Ramp {
@@ -67,7 +68,7 @@ public class Ramp {
     public boolean isRampUp() {return currentState == State.UP;}
     public boolean isRampDown() {return currentState == State.DOWN;}
 
-    public void debug(Telemetry t){
-        t.addData("ramp state", currentState);
+    public void setupTelemetry(RobotTelemetry tel) {
+        tel.add("Intake", "Ramp state", () -> currentState);
     }
 }
