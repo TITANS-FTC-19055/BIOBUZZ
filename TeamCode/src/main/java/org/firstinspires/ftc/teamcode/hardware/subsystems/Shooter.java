@@ -23,17 +23,18 @@ import java.util.function.Supplier;
 @Configurable
 public class Shooter {
 
-    private final DcMotorEx motor1, motor2;
+    private final DcMotorEx motor1;
     private final VoltageSensor voltageSensor;
 
-    public static double ks = 0.017;
-    public static double kv = 0.000445;
+    public static double ks = 0.1;
+    public static double kv = 0.0004;
     public static double ka = 0;
-    public static double kp = 0.001;
+    public static double kp = 0.1;
     public static double nominalVoltage = 12.0;
 
     private double targetVelocity = 0;
     private double currentVelocity = 0;
+    private double lastMotorPower = 0;
     private double voltage = 12.0;
     private volatile double boostPower = 0.0;
 
@@ -42,20 +43,15 @@ public class Shooter {
 
     public Shooter(@NonNull HardwareMap hwmap) {
         motor1 = hwmap.get(DcMotorEx.class, HardwareConfig.launch1);
-        motor2 = hwmap.get(DcMotorEx.class, HardwareConfig.launch2);
 
         voltageSensor = hwmap.voltageSensor.iterator().next();
 
         motor1.setMode(DcMotorEx.RunMode.STOP_AND_RESET_ENCODER);
         motor1.setMode(DcMotorEx.RunMode.RUN_WITHOUT_ENCODER);
 
-        motor2.setMode(DcMotorEx.RunMode.STOP_AND_RESET_ENCODER);
-        motor2.setMode(DcMotorEx.RunMode.RUN_WITHOUT_ENCODER);
+        motor1.setDirection(DcMotorSimple.Direction.REVERSE);
 
         motor1.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
-        motor2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
-
-        motor2.setDirection(DcMotorSimple.Direction.REVERSE);
 
         controller = new PIDController(kp, 0, 0);
         feedforward = new SimpleMotorFeedforward(ks, kv, ka);
@@ -73,7 +69,7 @@ public class Shooter {
 
     private void setMotorPower(double power) {
         motor1.setPower(power);
-        motor2.setPower(power);
+
     }
 
     private void update() {
@@ -90,6 +86,7 @@ public class Shooter {
         double ffOutput = feedforward.calculate(targetVelocity);
 
         double totalPower = (pidOutput + ffOutput + boostPower) * (nominalVoltage / voltage);
+        lastMotorPower = Range.clip(totalPower, -1.0, 1.0);;
         return Range.clip(totalPower, -1.0, 1.0);
     }
 
@@ -122,16 +119,16 @@ public class Shooter {
     }
 
     public boolean isAtTargetVelocity(double error) {
-        return targetVelocity > 0 && currentVelocity >= targetVelocity - error;
+        return targetVelocity > 0 && Math.abs(currentVelocity - targetVelocity) <= error;
     }
 
     public void debug(Telemetry telemetry){
         telemetry.addData("Target Velocity", targetVelocity);
         telemetry.addData("Current Velocity", currentVelocity);
+        telemetry.addData("Motor power", lastMotorPower);
         telemetry.addData("Erorr", Math.abs(currentVelocity - targetVelocity));
         telemetry.addData("Voltage", voltage);
         telemetry.addData("Boost Power", boostPower);
-        telemetry.addData("Motor Power", calculateMotorPower());
         telemetry.addData("KP", kp);
         telemetry.addData("KV", kv);
         telemetry.addData("KA", ka);

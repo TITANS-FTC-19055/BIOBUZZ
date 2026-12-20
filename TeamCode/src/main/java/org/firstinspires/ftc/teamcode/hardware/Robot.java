@@ -1,19 +1,23 @@
 package org.firstinspires.ftc.teamcode.hardware;
 
 import static com.pedropathing.ivy.commands.Commands.instant;
+import static com.pedropathing.ivy.commands.Commands.waitMs;
 import static com.pedropathing.ivy.groups.Groups.parallel;
+import static com.pedropathing.ivy.groups.Groups.race;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 
 import static org.firstinspires.ftc.robotcore.external.BlocksOpModeCompanion.telemetry;
 
 import androidx.annotation.NonNull;
 
+import com.bylazar.configurables.annotations.Configurable;
 import com.pedropathing.drivetrain.DrivePowers;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.follower.ManualDrive;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
 import com.pedropathing.math.Pose;
+import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -28,24 +32,29 @@ import org.firstinspires.ftc.teamcode.lib.interfaces.Updateable;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 
+@Configurable
 public class Robot implements Updateable {
-    private final Follower follower;
+    public final Follower follower;
 
+    /// SUBSYSTEMS
     public final Intake intake;
-    public final Shooter shooter;
-    public final Turret turret;
-    public final Drivetrain drivetrain;
+    private final Shooter shooter;
+    private final Turret turret;
 
     public Alliance alliance = Alliance.RED;
-    public Cell closestCell = null;
+    public Cell closestCell  = null;
 
-    private boolean continousShooting = false;
-
+    private boolean shooting = false;
+    public static double targetRpm = 1600;
     public Robot(@NonNull HardwareMap hardwareMap){
         this(hardwareMap, OpModeStorage.autoEndPose);
     }
 
     public Robot(@NonNull HardwareMap hardwareMap, Pose startingPose) {
+        for (LynxModule hub : hardwareMap.getAll(LynxModule.class)) {
+            hub.setBulkCachingMode(LynxModule.BulkCachingMode.AUTO);
+        }
+
         follower = Constants.create(hardwareMap);
 
         if(startingPose != null){
@@ -56,16 +65,15 @@ public class Robot implements Updateable {
         intake = new Intake(hardwareMap);
         shooter = new Shooter(hardwareMap);
         turret = new Turret(hardwareMap);
-        drivetrain = new Drivetrain(hardwareMap, true);
     }
 
+    /// MOVEMENT
     public void driveFieldCentric(double forward, double strafe, double rotate){
         if(follower == null) return;
+        double offset = (alliance == Alliance.RED) ? Math.PI : 0; // pick whichever side is flipped
         DrivePowers powers = ManualDrive.fieldCentric(
-                forward,
-                strafe,
-                rotate,
-                follower.pose().heading()
+                forward, strafe, rotate,
+                follower.pose().heading() + offset
         );
         ManualDrive.driveOrHold(follower, powers);
     }
@@ -76,32 +84,59 @@ public class Robot implements Updateable {
         ManualDrive.driveOrHold(follower, powers);
     }
 
-    public void shoot(){
-        shootSequence().schedule();
-    }
-    public void shootWithTracking(){
-        shootSequenceWithTracking().schedule();
-    }
-    public void shootWithTracking(Pose trackPose){
-        shootSequenceWithTracking(trackPose).schedule();
+    public void faceTarget() {
+        if (follower == null) return;
+        Pose current = follower.pose();
+        follower.hold(new Pose(current.x(), current.y(), calculateTargetHeading()));
     }
 
-    public void toggleContinousShootWithTracking(Pose trackPose){
-        continousShooting = !continousShooting;
-        if(continousShooting){
-            continousShootSequenceWithTracking(trackPose).schedule();
+    /// SHOOTING
+    public void toggleShootWithoutTracking(){
+        shooting = !shooting;
+        if(shooting){
+            shootSequenceWithoutTracking().schedule();
         }
     }
 
+    public void toggleShoot(){
+        shooting = !shooting;
+        if(shooting){
+            shootSequenceWithTracking().schedule();
+        }
+    }
 
+    public void toggleGoofyShoot(){
+        shooting = !shooting;
+        if(shooting){
+            goofyShootSequnce().schedule();
+        }
+        else{
+
+            shooter.halt();
+        }
+    }
+
+    public void toggleShoot(Pose trackPose){
+        shooting = !shooting;
+        if(shooting){
+            shootSequenceWithTracking(trackPose).schedule();
+        }
+    }
+
+    /// INTAKE
     public void toggleIntake(){
         intake.toggleIntaking().schedule();
     }
 
-    public void toggleReversing(){
-        intake.toggleReversing().schedule();
+    public void toggleFeed(){
+        intake.toggleFeed().schedule();
     }
 
+    public void toggleReversing(){
+        intake.toggleOuttake().schedule();
+    }
+
+    /// TURRET TRACKING
     public void rotateTurret(double angle){
         turret.goToAngle(angle).schedule();
     }
@@ -118,14 +153,31 @@ public class Robot implements Updateable {
         shooter.spin(targetVelocitySupplier).schedule();
     }
 
-    public Command shootSequence(){
+    /// COMMANDS
+    public Command goofyShootSequnce(){
+        return parallel(
+                intake.toggleBlocker(),
+                shooter.spin(this::calculateTargetRpm)
+        )
+                .setEnd(interrupted -> intake.toggleBlocker())
+                .until(() -> !shooting);
+    }
+    public Command shootSequenceWithoutTracking(){
         return parallel(
                 shooter.spin(this::calculateTargetRpm),
                 sequential(
                         shooter.waitUntilReady(),
-                        intake.feedToShooter()
+                        intake.feed()
                 )
-        ).until(intake::isStorageEmpty);
+        ).until(() -> !shooting);
+    }
+
+    public Command autoShoot(double ms) {
+        return sequential(
+                instant(() -> shooting = true),
+                race(shootSequenceWithoutTracking(), waitMs(ms)),
+                instant(() -> shooting = false)
+        );
     }
 
     public Command shootSequenceWithTracking(){
@@ -135,11 +187,12 @@ public class Robot implements Updateable {
                 sequential(
                         shooter.waitUntilReady(),
                         turret.waitUntilReady(),
-                        intake.feedToShooter()
+                        intake.feed()
                 )
 
-        ).until(intake::isStorageEmpty);
+        ).until(() -> !shooting);
     }
+
     public Command shootSequenceWithTracking(Pose trackPose){
         return parallel(
                 shooter.spin(this::calculateTargetRpm),
@@ -147,25 +200,13 @@ public class Robot implements Updateable {
                 sequential(
                         shooter.waitUntilReady(),
                         turret.waitUntilReady(),
-                        intake.feedToShooter()
+                        intake.feed()
                 )
 
-        ).until(intake::isStorageEmpty);
+        ).until(() -> !shooting);
     }
 
-    public Command continousShootSequenceWithTracking(Pose trackPose){
-        return parallel(
-                shooter.spin(this::calculateTargetRpm),
-                turret.trackFieldPose(() -> trackPose, follower::pose),
-                sequential(
-                        shooter.waitUntilReady(),
-                        turret.waitUntilReady(),
-                        intake.continousFeedToShooter()
-                )
-
-        ).until(() -> !continousShooting);
-    }
-
+    /// HELPERS
     private Cell getClosestCell(){
         Pose currentPose = follower.pose();
 
@@ -192,13 +233,22 @@ public class Robot implements Updateable {
 
     private double getRpmForDistance(double distance){
         // Placeholder
-        return 1500;
+        return targetRpm;
     }
 
     private Alliance determineAllianceFromPose(@NonNull Pose startingPose){
         return (startingPose.x() >= 0 && startingPose.x() <= 72)
                 ? Alliance.RED
                 : Alliance.BLUE;
+    }
+
+    private double calculateTargetHeading() {
+        Cell targetCell = getClosestCell();
+        Pose current = follower.pose();
+        return Math.atan2(
+                targetCell.pose.y() - current.y(),
+                targetCell.pose.x() - current.x()
+        );
     }
 
     @Override
@@ -222,6 +272,8 @@ public class Robot implements Updateable {
         t.addLine("--------------------------------------------------");
         t.addData("Alliance:", alliance);
         t.addData("Closest Cell:", closestCell);
+        t.addData("Distance to cell", follower.pose().distance(closestCell.pose));
+        shooter.debug(t);
     }
 
     public void setAlliance(Alliance alliance){

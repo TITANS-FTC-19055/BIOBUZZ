@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.opmodes.teleop;
 
 
+import com.bylazar.configurables.annotations.Configurable;
 import com.bylazar.telemetry.JoinedTelemetry;
 import com.bylazar.telemetry.PanelsTelemetry;
 import com.pedropathing.ivy.Scheduler;
@@ -12,6 +13,7 @@ import org.firstinspires.ftc.teamcode.lib.control.Controller;
 
 
 @TeleOp
+@Configurable
 public class TunningShooter extends OpMode {
     Shooter shooter;
     Controller controller;

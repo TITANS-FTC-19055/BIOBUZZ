@@ -26,9 +26,9 @@ public class TestIntake extends OpMode {
         controller.update();
 
         if(controller.cross.isPressed()) intake.stop().schedule();
-        if(controller.square.isPressed()) intake.activate().schedule();
-        if(controller.circle.isPressed()) intake.reverse().schedule();
-        if(controller.triangle.isPressed()) intake.feedToShooter().schedule();
+        if(controller.square.isPressed()) intake.intake().schedule();
+        if(controller.circle.isPressed()) intake.outtake().schedule();
+        if(controller.triangle.isPressed()) intake.feed().schedule();
 
         if(controller.dpadUp.isPressed()) motor.setPower(-0.5);
         if(controller.dpadDown.isPressed()) motor.setPower(-0.7);
