@@ -1,6 +1,9 @@
 package org.firstinspires.ftc.teamcode.hardware;
 
+import static com.pedropathing.ivy.commands.Commands.instant;
+import static com.pedropathing.ivy.commands.Commands.waitMs;
 import static com.pedropathing.ivy.groups.Groups.parallel;
+import static com.pedropathing.ivy.groups.Groups.race;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 
 import androidx.annotation.NonNull;
@@ -20,7 +23,6 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.config.Constants.*;
 import org.firstinspires.ftc.teamcode.hardware.pedro.Constants;
-import org.firstinspires.ftc.teamcode.hardware.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.hardware.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.hardware.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.hardware.subsystems.Ramp;
@@ -34,8 +36,8 @@ import java.util.function.Supplier;
 
 @Configurable
 public class Robot implements Updateable {
-    private final Follower follower;
-    private final RobotTelemetry telemetry;
+    public final Follower follower;
+    public final RobotTelemetry telemetry;
     private Gamepad driver;
     private Gamepad operator;
 
@@ -45,7 +47,6 @@ public class Robot implements Updateable {
     private final Leds leds;
     private final Shooter shooter;
     private final Turret turret;
-    private final Drivetrain drivetrain;
 
     private Alliance alliance = Alliance.RED;
     private Cell closestCell = null;
@@ -82,7 +83,6 @@ public class Robot implements Updateable {
         leds = new Leds(hardwareMap);
         shooter = new Shooter(hardwareMap);
         turret = new Turret(hardwareMap);
-        drivetrain = new Drivetrain(hardwareMap, true);
 
         setupTelemetry();
     }
@@ -96,9 +96,7 @@ public class Robot implements Updateable {
     public void driveFieldCentric(double forward, double strafe, double rotate){
         if(follower == null) return;
         DrivePowers powers = ManualDrive.fieldCentric(
-                forward,
-                strafe,
-                rotate,
+                forward, strafe, rotate,
                 follower.pose().heading()
         );
         ManualDrive.driveOrHold(follower, powers);
@@ -114,11 +112,24 @@ public class Robot implements Updateable {
         follower.manual(forward, strafe, rotate);
     }
 
+    public void faceTarget() {
+        if (follower == null) return;
+        Pose current = follower.pose();
+        follower.hold(new Pose(current.x(), current.y(), calculateTargetHeading()));
+    }
+
     /// SHOOTING
     public void toggleShootWithoutTracking(){
         shooting = !shooting;
         if(shooting){
-            shootSequence().schedule();
+            shootSequenceWithoutTracking().schedule();
+        }
+    }
+
+    public void toggleShootWithoutTracking(double ms){
+        shooting = !shooting;
+        if(shooting){
+            shootSequenceWithoutTracking(ms).schedule();
         }
     }
 
@@ -159,7 +170,7 @@ public class Robot implements Updateable {
     }
 
     /// COMMANDS
-    private Command shootSequence(){
+    private Command shootSequenceWithoutTracking(){
         return parallel(
                 shooter.spin(this::calculateTargetRpm),
                 sequential(
@@ -167,6 +178,14 @@ public class Robot implements Updateable {
                         intake.feed()
                 )
         ).until(() -> !shooting);
+    }
+
+    public Command shootSequenceWithoutTracking(double ms) {
+        return sequential(
+                instant(() -> shooting = true),
+                race(shootSequenceWithoutTracking(), waitMs(ms)),
+                instant(() -> shooting = false)
+        );
     }
 
     private Command shootSequenceWithTracking(){
@@ -199,20 +218,12 @@ public class Robot implements Updateable {
     private Cell getClosestCell(){
         Pose currentPose = follower.pose();
 
-        Cell audienceCell = (alliance == Alliance.RED)
-                ? Cell.RED_AUDIENCE
-                : Cell.BLUE_AUDIENCE;
+        double distToLeft = currentPose.distance(Cell.LEFT.pose);
+        double distToRight = currentPose.distance(Cell.RIGHT.pose);
 
-        Cell scoringCell = (alliance == Alliance.RED)
-                ? Cell.RED_SCORING
-                : Cell.BLUE_SCORING;
+        distToTargetCell = Math.min(distToLeft, distToRight);
 
-        double distToAudience = currentPose.distance(audienceCell.pose);
-        double distToScoring = currentPose.distance(scoringCell.pose);
-
-        distToTargetCell = Math.min(distToAudience, distToScoring);
-
-        closestCell = (distToAudience < distToScoring) ? audienceCell : scoringCell;
+        closestCell = (distToLeft < distToRight) ? Cell.LEFT : Cell.RIGHT;
         return closestCell;
     }
 
@@ -234,6 +245,15 @@ public class Robot implements Updateable {
                 : Alliance.BLUE;
     }
 
+    private double calculateTargetHeading() {
+        Cell targetCell = getClosestCell();
+        Pose current = follower.pose();
+        return Math.atan2(
+                targetCell.pose.y() - current.y(),
+                targetCell.pose.x() - current.x()
+        );
+    }
+
     @Override
     public void update() {
         if(follower != null) follower.update();
@@ -252,6 +272,7 @@ public class Robot implements Updateable {
         telemetry.add("Robot", "X", () -> follower.pose().x());
         telemetry.add("Robot", "Y", () -> follower.pose().y());
         telemetry.add("Robot", "Heading", () -> Math.toDegrees(follower.pose().heading()));
+        telemetry.add("Robot", "Follower Mode", follower::mode);
         telemetry.addSeparator("Robot");
         telemetry.add("Robot", "Turret angle", turret::getCurrentAngle);
         telemetry.add("Robot", "Is at target angle", () -> turret.isAtTargetAngle(2.0));
@@ -259,7 +280,6 @@ public class Robot implements Updateable {
         telemetry.add("Robot", "Shooter velocity", shooter::getCurrentVelocity);
         telemetry.add("Robot", "Is at target velocity", () -> shooter.isAtTargetVelocity(50));
         telemetry.addSeparator("Robot");
-        telemetry.add("Robot", "Alliance", () -> alliance);
         telemetry.add("Robot", "Closest cell", () -> closestCell);
         telemetry.add("Robot", "Dist to target cell", () -> distToTargetCell);
 

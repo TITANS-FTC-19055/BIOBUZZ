@@ -110,6 +110,10 @@ public class Shooter {
         return Command.build().setDone(this::isAtTargetVelocity);
     }
 
+    public Command stop(){
+        return instant(this::halt).requiring(this);
+    }
+
     public void halt() {
             targetVelocity = 0;
             setMotorPower(0);

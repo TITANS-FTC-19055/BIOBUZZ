@@ -47,9 +47,9 @@ public class Test extends OpMode {
         /// CONTROLLER 2
         if(controller2.square.isPressed()) robot.toggleReversing();
 
-        if(controller2.isRightTriggerPressed()) robot.nextTelemetryPage();
+        if(controller2.bumperRight.isPressed()) robot.nextTelemetryPage();
 
-        if(controller2.isLeftTriggerPressed()) robot.previousTelemetryPage();
+        if(controller2.bumperLeft.isPressed()) robot.previousTelemetryPage();
 
 
 

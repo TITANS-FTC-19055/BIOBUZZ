@@ -14,3 +14,8 @@ public class Selector<T> {
         index = Math.floorMod(index + step, options.length);
     }
 }
+
+
+//alliance = rt.addSelector("Alliance", Alliance.values());
+//startPos = rt.addSelector("Start", StartPos.values());
+//park     = rt.addSelector("Park", new Boolean[]{true, false});
