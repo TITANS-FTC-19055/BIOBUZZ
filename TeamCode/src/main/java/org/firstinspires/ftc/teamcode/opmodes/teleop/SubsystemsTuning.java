@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.hardware.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.hardware.subsystems.Ramp;
 import org.firstinspires.ftc.teamcode.hardware.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.hardware.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.lib.control.Controller;
@@ -18,6 +19,7 @@ public class SubsystemsTuning extends OpMode {
     enum Subsystem {
         INTAKE,
         SHOOTER,
+        RAMP,
         TURRET,
         TURRET_POWER
     }
@@ -32,6 +34,9 @@ public class SubsystemsTuning extends OpMode {
     /// SHOOTER
     Shooter shooter;
     public static double target = 2000;
+
+    /// RAMP
+    Ramp ramp;
 
     /// TURRET
     Turret turret;
@@ -51,6 +56,7 @@ public class SubsystemsTuning extends OpMode {
 
         intake = new Intake(hardwareMap);
         shooter = new Shooter(hardwareMap);
+        ramp = new Ramp(hardwareMap);
         turret = new Turret(hardwareMap);
     }
 
@@ -69,6 +75,8 @@ public class SubsystemsTuning extends OpMode {
             case SHOOTER:
                 shooter.setupTelemetry(t);
                 break;
+            case RAMP:
+                ramp.setupTelemetry(t);
             case TURRET:
             case TURRET_POWER:
                 turret.setupTelemetry(t);
@@ -86,6 +94,7 @@ public class SubsystemsTuning extends OpMode {
                 if(controller.square.isPressed()) intake.intake().schedule();
                 if(controller.circle.isPressed()) intake.outtake().schedule();
                 if(controller.triangle.isPressed()) intake.feed().schedule();
+                if(controller.dpadUp.isPressed()) intake.intakeWithoutSensor().schedule();
                 break;
             case SHOOTER:
                 if(controller.circle.isPressed()) shooter.stop().schedule();
@@ -96,6 +105,11 @@ public class SubsystemsTuning extends OpMode {
                 if(controller.dpadLeft.isPressed()) target = 1500;
                 if(controller.dpadDown.isPressed()) target = 2000;
                 break;
+            case RAMP:
+                if(controller.dpadUp.isPressed()) ramp.raiseRamp().schedule();
+                if(controller.dpadDown.isPressed()) ramp.lowerRamp().schedule();
+
+                if(controller.cross.isPressed()) ramp.toggleRamp().schedule();
             case TURRET_POWER:
                 if(controller.dpadRight.isPressed()) turret.setServoPower(0.5);
                 if(controller.dpadUp.isPressed()) turret.setServoPower(0.0);

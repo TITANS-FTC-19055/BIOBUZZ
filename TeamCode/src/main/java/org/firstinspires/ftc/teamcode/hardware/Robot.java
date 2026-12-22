@@ -112,11 +112,11 @@ public class Robot implements Updateable {
         follower.manual(forward, strafe, rotate);
     }
 
-    public void faceTarget() {
-        if (follower == null) return;
-        Pose current = follower.pose();
-        follower.hold(new Pose(current.x(), current.y(), calculateTargetHeading()));
-    }
+//    public void faceTarget() {
+//        if (follower == null) return;
+//        Pose current = follower.pose();
+//        follower.hold(new Pose(current.x(), current.y(), calculateTargetHeading()));
+//    }
 
     /// SHOOTING
     public void toggleShootWithoutTracking(){

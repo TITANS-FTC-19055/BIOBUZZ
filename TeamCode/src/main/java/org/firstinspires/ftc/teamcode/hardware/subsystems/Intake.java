@@ -99,6 +99,14 @@ public class Intake implements Updateable {
                 .requiring(this);
     }
 
+    public Command intakeWithoutSensor() {
+        return infinite(() -> {
+            run(State.INTAKING, INTAKE_POWER);
+        })
+                .setEnd(interrupted -> halt())
+                .requiring(this);
+    }
+
     public Command outtake() {
         return infinite(() -> {
             run(State.OUTTAKING, OUTTAKE_POWER);
