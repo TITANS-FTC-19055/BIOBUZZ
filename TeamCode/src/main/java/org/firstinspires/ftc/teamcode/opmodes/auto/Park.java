@@ -80,7 +80,7 @@ public class Park extends OpMode {
     }
 
     @Override
-    public void stop() {
+    public void stop()       {
         OpModeStorage.autoEndPose = robot.follower.pose();
     }
 }

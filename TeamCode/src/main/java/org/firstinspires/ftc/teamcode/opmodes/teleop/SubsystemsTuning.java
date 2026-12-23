@@ -94,7 +94,9 @@ public class SubsystemsTuning extends OpMode {
                 if(controller.square.isPressed()) intake.intake().schedule();
                 if(controller.circle.isPressed()) intake.outtake().schedule();
                 if(controller.triangle.isPressed()) intake.feed().schedule();
+
                 if(controller.dpadUp.isPressed()) intake.intakeWithoutSensor().schedule();
+                if(controller.dpadDown.isPressed()) intake.stop().schedule();
                 break;
             case SHOOTER:
                 if(controller.circle.isPressed()) shooter.stop().schedule();

@@ -162,11 +162,11 @@ public class Robot implements Updateable {
 
     /// TURRET TRACKING
     public void trackFieldPose(Supplier<Pose> target){
-        turret.trackFieldPose(target, follower::pose).schedule();
+        turret.trackFieldPose(target, follower::pose, follower::velocity).schedule();
     }
 
     public void trackCell(){
-        turret.trackFieldPose(() -> getClosestCell().pose, follower::pose).schedule();;
+        turret.trackFieldPose(() -> getClosestCell().pose, follower::pose, follower::velocity).schedule();;
     }
 
     /// COMMANDS
@@ -191,7 +191,7 @@ public class Robot implements Updateable {
     private Command shootSequenceWithTracking(){
         return parallel(
                 shooter.spin(this::calculateTargetRpm),
-                turret.trackFieldPose(() -> getClosestCell().pose, follower::pose),
+                turret.trackFieldPose(() -> getClosestCell().pose, follower::pose, follower::velocity),
                 sequential(
                         shooter.waitUntilReady(),
                         turret.waitUntilReady(),
@@ -204,7 +204,7 @@ public class Robot implements Updateable {
     private Command shootSequenceWithTracking(Pose trackPose){
         return parallel(
                 shooter.spin(this::calculateTargetRpm),
-                turret.trackFieldPose(() -> trackPose, follower::pose),
+                turret.trackFieldPose(() -> trackPose, follower::pose, follower::velocity),
                 sequential(
                         shooter.waitUntilReady(),
                         turret.waitUntilReady(),
@@ -259,6 +259,7 @@ public class Robot implements Updateable {
         if(follower != null) follower.update();
         intake.update();
         shooter.update();
+        turret.update();
 
         getClosestCell();
         updateLeds();
